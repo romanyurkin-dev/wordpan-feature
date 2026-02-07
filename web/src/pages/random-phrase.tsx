@@ -36,9 +36,14 @@ export default function RandomPhrasePage() {
                   </>
                 ) : (
                   words.map((word) => (
-                    <Badge key={word.id} variant="secondary" className="text-base px-3 py-1">
-                      {word.word}
-                    </Badge>
+                    <div key={word.id} className="flex flex-col items-center gap-1">
+                      <Badge variant="secondary" className="text-base px-3 py-1">
+                        {word.word}
+                      </Badge>
+                      <span className="text-xs text-muted-foreground">
+                        {word.word.length} {word.word.length === 1 ? 'letter' : 'letters'}
+                      </span>
+                    </div>
                   ))
                 )}
               </div>

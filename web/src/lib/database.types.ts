@@ -30,6 +30,29 @@ export interface Database {
           created_at?: string
         }
       }
+      word_selections: {
+        Row: {
+          id: string
+          user_id: string
+          word_id: string
+          letter_count: number
+          selected_at: string
+        }
+        Insert: {
+          id?: string
+          user_id: string
+          word_id: string
+          letter_count: number
+          selected_at?: string
+        }
+        Update: {
+          id?: string
+          user_id?: string
+          word_id?: string
+          letter_count?: number
+          selected_at?: string
+        }
+      }
     }
     Views: {
       [_ in never]: never

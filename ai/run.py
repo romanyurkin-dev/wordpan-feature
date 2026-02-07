@@ -91,6 +91,42 @@ async def get_user_context(user_id: str) -> Optional[str]:
         return None
 
 
+async def store_word_selections(user_id: str, word_strings: list[str], user_token: str) -> None:
+    """
+    Store word selections with letter counts in the database.
+
+    Args:
+        user_id: The user's UUID
+        word_strings: List of word strings that were selected
+        user_token: The user's JWT token for authenticated operations
+    """
+    try:
+        # Create an authenticated Supabase client using the user's JWT token
+        auth_supabase: Client = create_client(SUPABASE_URL, SUPABASE_ANON_KEY)
+        auth_supabase.postgrest.auth(user_token)
+
+        # Fetch word IDs from word strings
+        word_records = supabase.table("words").select("id, word").in_("word", word_strings).execute()
+
+        if not word_records.data:
+            return
+
+        # Create selection records with letter counts
+        selections = []
+        for word_record in word_records.data:
+            selections.append({
+                "user_id": user_id,
+                "word_id": word_record["id"],
+                "letter_count": len(word_record["word"]),
+            })
+
+        # Batch insert using authenticated client (non-blocking, log errors but don't fail main request)
+        auth_supabase.table("word_selections").insert(selections).execute()
+
+    except Exception as e:
+        print(f"Error storing word selections: {e}")
+
+
 @traceable
 async def generate_random_phrase(words: list[str], user_context: str) -> PhraseOutput:
     """
@@ -160,13 +196,111 @@ async def get_random_phrase():
         user_id = request.user.id
         user_context = await get_user_context(user_id)
 
+        # Extract JWT token from Authorization header
+        auth_header = request.headers.get("Authorization")
+        token = auth_header.split(" ")[1] if " " in auth_header else auth_header
+
         # Generate the phrase
         result = await generate_random_phrase(words, user_context or "")
+
+        # Store word selections with letter counts
+        await store_word_selections(user_id, words, token)
 
         return jsonify(result.model_dump()), 200
 
     except Exception as e:
         return jsonify({"error": f"An error occurred: {str(e)}"}), 500
+
+
+def aggregate_by_day(selections: list) -> list:
+    """Aggregate selections by date and letter count."""
+    from collections import defaultdict
+    from datetime import datetime
+
+    daily = defaultdict(lambda: defaultdict(int))
+
+    for selection in selections:
+        # Parse ISO timestamp and extract date
+        date = datetime.fromisoformat(selection["selected_at"].replace('Z', '+00:00')).date().isoformat()
+        letter_count = str(selection["letter_count"])
+        daily[date][letter_count] += 1
+
+    return [
+        {"date": date, "letter_counts": dict(counts)}
+        for date, counts in sorted(daily.items())
+    ]
+
+
+def aggregate_totals(selections: list) -> dict:
+    """Aggregate total selections by letter count."""
+    from collections import defaultdict
+
+    totals = defaultdict(int)
+    for selection in selections:
+        totals[str(selection["letter_count"])] += 1
+
+    return dict(sorted(totals.items(), key=lambda x: int(x[0])))
+
+
+@app.route("/api/statistics/letter-count", methods=["GET"])
+@require_auth
+async def get_letter_count_statistics():
+    """
+    Get letter count statistics for the authenticated user.
+
+    Query parameters:
+        - days: Number of days to include (default: 30, max: 90)
+        - global: Include global statistics instead of user-specific (default: false)
+
+    Response:
+        {
+            "daily_stats": [
+                {"date": "2024-01-15", "letter_counts": {"3": 5, "4": 12, "5": 8}},
+                ...
+            ],
+            "total_by_letter_count": {"3": 45, "4": 120, "5": 89}
+        }
+    """
+    try:
+        from datetime import datetime, timedelta
+
+        user_id = request.user.id
+        days = min(int(request.args.get("days", 30)), 90)  # Cap at 90 days
+        is_global = request.args.get("global", "false").lower() == "true"
+
+        # Calculate cutoff date
+        cutoff_date = (datetime.utcnow() - timedelta(days=days)).isoformat()
+
+        # Build query
+        query = supabase.table("word_selections").select("letter_count, selected_at")
+
+        # Filter by user unless global requested
+        if not is_global:
+            query = query.eq("user_id", user_id)
+
+        # Filter by date range
+        query = query.gte("selected_at", cutoff_date)
+
+        # Execute query
+        result = query.execute()
+
+        if not result.data:
+            return jsonify({
+                "daily_stats": [],
+                "total_by_letter_count": {}
+            }), 200
+
+        # Aggregate data
+        daily_stats = aggregate_by_day(result.data)
+        total_stats = aggregate_totals(result.data)
+
+        return jsonify({
+            "daily_stats": daily_stats,
+            "total_by_letter_count": total_stats
+        }), 200
+
+    except Exception as e:
+        return jsonify({"error": f"Failed to fetch statistics: {str(e)}"}), 500
 
 
 if __name__ == "__main__":
