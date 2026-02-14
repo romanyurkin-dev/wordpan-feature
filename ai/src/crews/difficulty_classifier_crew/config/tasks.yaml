@@ -1,0 +1,30 @@
+classify_words_task:
+  description: >
+    Classify the difficulty level of each word in the following list: {words}
+
+    For each word, determine whether it is beginner, intermediate, or advanced
+    based on these criteria:
+    - beginner: Common everyday words learned in early language education
+      (e.g., "cat", "run", "happy")
+    - intermediate: Words used regularly but requiring broader vocabulary
+      knowledge (e.g., "negotiate", "perspective", "abundant")
+    - advanced: Rare, technical, literary, or highly specialized words
+      (e.g., "ephemeral", "obfuscate", "quintessential")
+
+    Provide a brief reason (one sentence) for each classification.
+
+    You must return your response as a JSON object with the following structure:
+    {{
+      "classifications": [
+        {{
+          "word": "example",
+          "difficulty": "beginner",
+          "reason": "A common everyday word learned early in language education."
+        }}
+      ]
+    }}
+  expected_output: >
+    A JSON object with a "classifications" array, where each element has "word" (string),
+    "difficulty" (one of "beginner", "intermediate", "advanced"), and "reason" (string
+    with a brief explanation of the classification).
+  agent: difficulty_classifier
