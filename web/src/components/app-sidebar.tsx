@@ -1,5 +1,6 @@
 import * as React from "react"
 import {
+  IconAbc,
   IconDashboard,
   IconDatabase,
   IconInnerShadowTop,
@@ -43,6 +44,11 @@ const data = {
       name: "Random Phrase",
       url: "/random-phrase",
       icon: IconSparkles,
+    },
+    {
+      name: "Difficulty Classifier",
+      url: "/difficulty-classifier",
+      icon: IconAbc,
     },
   ],
 }

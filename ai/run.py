@@ -10,6 +10,8 @@ from supabase import create_client, Client
 
 from crews.random_phrase_crew.crew import RandomPhraseCrew
 from crews.random_phrase_crew.schemas import PhraseOutput
+from crews.difficulty_classifier_crew.crew import DifficultyClassifierCrew
+from crews.difficulty_classifier_crew.schemas import DifficultyOutput
 
 from lib.tracer import traceable
 
@@ -162,6 +164,72 @@ async def get_random_phrase():
 
         # Generate the phrase
         result = await generate_random_phrase(words, user_context or "")
+
+        return jsonify(result.model_dump()), 200
+
+    except Exception as e:
+        return jsonify({"error": f"An error occurred: {str(e)}"}), 500
+
+
+@traceable
+async def classify_difficulty(words: list[str]) -> DifficultyOutput:
+    """
+    Classify word difficulty using the DifficultyClassifierCrew.
+
+    Args:
+        words: List of words to classify
+
+    Returns:
+        DifficultyOutput with classifications
+    """
+    inputs = {
+        'words': jsonify(words).get_data(as_text=True),
+    }
+
+    result = await DifficultyClassifierCrew().crew().kickoff_async(inputs=inputs)
+
+    if hasattr(result, 'pydantic'):
+        return result.pydantic
+
+    return DifficultyOutput(classifications=[])
+
+
+@app.route("/api/classify-difficulty", methods=["POST"])
+@require_auth
+async def classify_word_difficulty():
+    """
+    Classify difficulty level of provided words.
+
+    Request body:
+        {
+            "words": ["word1", "word2", ...]
+        }
+
+    Headers:
+        Authorization: Bearer <jwt_token>
+
+    Response:
+        {
+            "classifications": [
+                {"word": "...", "difficulty": "...", "reason": "..."}
+            ]
+        }
+    """
+    try:
+        data = request.get_json()
+
+        if not data or "words" not in data:
+            return jsonify({"error": "Request body must include 'words' array"}), 400
+
+        words = data.get("words", [])
+
+        if not isinstance(words, list) or len(words) == 0:
+            return jsonify({"error": "'words' must be a non-empty array"}), 400
+
+        if len(words) > 10:
+            return jsonify({"error": "'words' must contain at most 10 items"}), 400
+
+        result = await classify_difficulty(words)
 
         return jsonify(result.model_dump()), 200
 
